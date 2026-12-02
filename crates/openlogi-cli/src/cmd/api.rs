@@ -97,7 +97,8 @@ pub enum ApiCommand {
         /// Exact opaque ID returned by `api devices`.
         #[arg(long)]
         device: String,
-        /// A light `tick`, or a firmer `confirm` pulse.
+        /// A light `tick`, a firmer `confirm` pulse, or any waveform
+        /// `haptic play` names (by name or firmware id).
         #[arg(long, value_enum, default_value_t = Waveform::Tick)]
         waveform: Waveform,
     },

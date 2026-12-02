@@ -17,4 +17,32 @@ pub enum HapticPulse {
     SubtleCollision,
     /// A confirmation pulse: the Actions Ring plays it when an action runs.
     DampStateChange,
+    /// A short, sharp state-change pulse.
+    SharpStateChange,
+    /// A sharp collision pulse.
+    SharpCollision,
+    /// A damp collision pulse.
+    DampCollision,
+    /// A cheerful alert pattern.
+    HappyAlert,
+    /// An insistent alert pattern.
+    AngryAlert,
+    /// A "task completed" pattern.
+    Completed,
+    /// A square-wave buzz.
+    Square,
+    /// Quick taps that swell into a longer buzz.
+    Wave,
+    /// Two strong pulses, a pause, then four weak ones.
+    Firework,
+    /// Four strong pulses at short intervals.
+    Mad,
+    /// Three strong knocks.
+    Knock,
+    /// The "shave and a haircut" rhythm.
+    Jingle,
+    /// Two long, soft buzzes, like a phone ringing.
+    Ringing,
+    /// The lightest collision pulse.
+    WhisperCollision,
 }

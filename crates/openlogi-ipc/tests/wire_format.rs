@@ -493,6 +493,9 @@ fn play_haptic() {
     );
     assert_wire(&HapticPulse::SubtleCollision, "00");
     assert_wire(&HapticPulse::DampStateChange, "01");
+    assert_wire(&HapticPulse::SharpStateChange, "02");
+    assert_wire(&HapticPulse::Wave, "09");
+    assert_wire(&HapticPulse::WhisperCollision, "0f");
 }
 
 #[test]

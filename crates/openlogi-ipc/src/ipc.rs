@@ -196,7 +196,7 @@ pub use succession::Identity;
 ///      button or an Actions Ring slot.
 /// v47: `Agent::play_haptic` and [`HapticPulse`] appended — any client asks
 ///      the agent to play one `0x19b0` waveform on a device, and hears how it
-///      went.
+///      went. [`HapticPulse`] names all sixteen MX Master 4 waveforms.
 pub const PROTOCOL_VERSION: u32 = 47;
 
 /// Environment variable through which the agent hands a supervised helper the

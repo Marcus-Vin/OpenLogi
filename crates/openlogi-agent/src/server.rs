@@ -615,13 +615,32 @@ impl Agent for AgentServer {
     ) -> Result<(), WriteError> {
         self.observable
             .read(|snapshot| check_haptic_target(&snapshot.inventory, &route))?;
-        let waveform = match pulse {
-            HapticPulse::SubtleCollision => HapticWaveform::SubtleCollision,
-            HapticPulse::DampStateChange => HapticWaveform::DampStateChange,
-        };
+        let waveform = haptic_waveform(pulse);
         self.ring_haptics
             .play_external(route, waveform, || self.action_ring.reserve_session_id())
             .await
+    }
+}
+
+/// The firmware waveform a client's pulse names.
+fn haptic_waveform(pulse: HapticPulse) -> HapticWaveform {
+    match pulse {
+        HapticPulse::SubtleCollision => HapticWaveform::SubtleCollision,
+        HapticPulse::DampStateChange => HapticWaveform::DampStateChange,
+        HapticPulse::SharpStateChange => HapticWaveform::SharpStateChange,
+        HapticPulse::SharpCollision => HapticWaveform::SharpCollision,
+        HapticPulse::DampCollision => HapticWaveform::DampCollision,
+        HapticPulse::HappyAlert => HapticWaveform::HappyAlert,
+        HapticPulse::AngryAlert => HapticWaveform::AngryAlert,
+        HapticPulse::Completed => HapticWaveform::Completed,
+        HapticPulse::Square => HapticWaveform::Square,
+        HapticPulse::Wave => HapticWaveform::Wave,
+        HapticPulse::Firework => HapticWaveform::Firework,
+        HapticPulse::Mad => HapticWaveform::Mad,
+        HapticPulse::Knock => HapticWaveform::Knock,
+        HapticPulse::Jingle => HapticWaveform::Jingle,
+        HapticPulse::Ringing => HapticWaveform::Ringing,
+        HapticPulse::WhisperCollision => HapticWaveform::WhisperCollision,
     }
 }
 

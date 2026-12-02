@@ -51,13 +51,46 @@ bitflags::bitflags! {
 }
 
 /// A haptic waveform ID accepted by `playWaveform`.
+///
+/// The firmware holds the waveforms; the host only names one by ID. Names are
+/// the ones Logi Options+ gives the MX Master 4's waveforms in its
+/// `haptic_config.json`. A device plays only the IDs its mask advertises
+/// ([`SupportedWaveforms::supports`]): an MX Master 4 advertises 0-14 and 27.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, IntoPrimitive, TryFromPrimitive)]
 #[repr(u8)]
 pub enum HapticWaveform {
+    /// A short, sharp state-change pulse.
+    SharpStateChange = 0,
     /// Confirmation pulse used when an action runs.
     DampStateChange = 1,
+    /// A sharp collision pulse.
+    SharpCollision = 2,
+    /// A damp collision pulse.
+    DampCollision = 3,
     /// Light boundary pulse used for hover transitions.
     SubtleCollision = 4,
+    /// A cheerful alert pattern.
+    HappyAlert = 5,
+    /// An insistent alert pattern.
+    AngryAlert = 6,
+    /// A "task completed" pattern.
+    Completed = 7,
+    /// A square-wave buzz.
+    Square = 8,
+    /// Quick taps that swell into a longer buzz.
+    Wave = 9,
+    /// Two strong pulses, a pause, then four weak ones.
+    Firework = 10,
+    /// Four strong pulses at short intervals.
+    Mad = 11,
+    /// Three strong knocks.
+    Knock = 12,
+    /// The "shave and a haircut" rhythm.
+    Jingle = 13,
+    /// Two long, soft buzzes, like a phone ringing.
+    Ringing = 14,
+    /// The lightest collision pulse.
+    WhisperCollision = 27,
 }
 
 /// Valid device haptic intensity (`0..=100`).
@@ -258,11 +291,23 @@ mod tests {
         assert!(only_damp.supports(HapticWaveform::DampStateChange));
         assert!(!only_damp.supports(HapticWaveform::SubtleCollision));
 
-        // Bits for waveforms this crate does not name grant nothing named.
+        // Every other bit set grants neither of the two.
         let others = SupportedWaveforms::from_bits_retain(!((1 << 1) | (1 << 4)));
         assert!(!others.supports(HapticWaveform::DampStateChange));
         assert!(!others.supports(HapticWaveform::SubtleCollision));
         assert!(!SupportedWaveforms::empty().supports(HapticWaveform::SubtleCollision));
+    }
+
+    #[test]
+    fn the_mx_master_4_mask_admits_every_named_waveform() {
+        // getCapabilities bytes 4..8 measured on an MX Master 4.
+        let mask = SupportedWaveforms::from_bits_retain(0x0800_7fff);
+        for id in (0..=14).chain([27]) {
+            let waveform = HapticWaveform::try_from(id).expect("named waveform");
+            assert_eq!(u8::from(waveform), id);
+            assert!(mask.supports(waveform), "{waveform:?}");
+        }
+        HapticWaveform::try_from(15).expect_err("id 15 is not named");
     }
 
     #[test]

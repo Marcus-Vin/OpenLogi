@@ -107,6 +107,16 @@ async fn run(
     waveform: Waveform,
     steps: Vec<Step>,
 ) -> (Result<()>, String) {
+    run_sequence(snapshot, device, vec![waveform], vec![], steps).await
+}
+
+async fn run_sequence(
+    snapshot: AgentSnapshot,
+    device: Option<&str>,
+    waveforms: Vec<Waveform>,
+    gaps_ms: Vec<u64>,
+    steps: Vec<Step>,
+) -> (Result<()>, String) {
     let mut steps = VecDeque::from(steps);
     steps.push_front(reply(move |request| {
         assert!(matches!(request, AgentRequest::Snapshot {}));
@@ -121,7 +131,7 @@ async fn run(
     let mut out = Vec::new();
     let args = HapticArgs {
         device: device.map(str::to_owned),
-        action: HapticAction::Play { waveform },
+        action: HapticAction::Play { waveforms, gaps_ms },
     };
     let result = execute(args, Ok(client), &mut out).await;
     assert!(queue.lock().unwrap().is_empty(), "missing expected RPC");
@@ -161,6 +171,105 @@ async fn confirm_plays_the_confirmation_waveform_on_the_named_device() {
     .await;
     result.unwrap();
     assert!(out.starts_with("played confirm on MX Master 4"), "{out}");
+}
+
+#[tokio::test]
+async fn a_sequence_plays_in_order_waiting_out_each_gap() {
+    let start = std::time::Instant::now();
+    let (result, out) = run_sequence(
+        snapshot(),
+        None,
+        vec![
+            Waveform::SharpStateChange,
+            Waveform::SharpStateChange,
+            Waveform::SharpStateChange,
+            Waveform::Wave,
+        ],
+        vec![10, 10, 50],
+        vec![
+            play(slot(2), HapticPulse::SharpStateChange, Ok(())),
+            play(slot(2), HapticPulse::SharpStateChange, Ok(())),
+            play(slot(2), HapticPulse::SharpStateChange, Ok(())),
+            play(slot(2), HapticPulse::Wave, Ok(())),
+        ],
+    )
+    .await;
+    result.unwrap();
+    assert!(start.elapsed() >= Duration::from_millis(70));
+    assert!(
+        out.starts_with(
+            "played sharp-state-change, sharp-state-change, sharp-state-change, wave on MX Master 4"
+        ),
+        "{out}"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_play_stops_the_sequence_and_names_its_position() {
+    let (result, out) = run_sequence(
+        snapshot(),
+        None,
+        vec![Waveform::Completed, Waveform::Ringing, Waveform::Knock],
+        vec![],
+        vec![
+            play(slot(2), HapticPulse::Completed, Ok(())),
+            play(
+                slot(2),
+                HapticPulse::Ringing,
+                Err(WriteError::HapticWaveformUnsupported { waveform: 14 }),
+            ),
+        ],
+    )
+    .await;
+    failure(result, &out, "play ringing (2 of 3)");
+}
+
+#[tokio::test]
+async fn gaps_that_fit_no_sequence_are_refused_before_the_agent_is_asked() {
+    for (count, gaps_ms) in [(2, vec![10, 10]), (4, vec![10, 10]), (1, vec![1, 2])] {
+        let mut out = Vec::new();
+        let args = HapticArgs {
+            device: None,
+            action: HapticAction::Play {
+                waveforms: vec![Waveform::Tick; count],
+                gaps_ms,
+            },
+        };
+        // No agent at all: the refusal must come before any connection.
+        let skew = ConnectError::Skew(ProtocolSkew::AgentOlder { agent: 46 });
+        let error = format!(
+            "{:#}",
+            execute(args, Err(skew), &mut out).await.unwrap_err()
+        );
+        assert!(error.contains("--gap-ms has"), "{error}");
+        assert!(out.is_empty());
+    }
+}
+
+#[test]
+fn gaps_take_none_one_for_all_or_one_each() {
+    let ms = |values: &[u64]| -> Vec<Duration> {
+        values.iter().copied().map(Duration::from_millis).collect()
+    };
+    assert_eq!(gaps(4, &[]).unwrap(), ms(&[0, 0, 0]));
+    assert_eq!(gaps(4, &[25]).unwrap(), ms(&[25, 25, 25]));
+    assert_eq!(gaps(4, &[10, 10, 50]).unwrap(), ms(&[10, 10, 50]));
+    assert_eq!(gaps(1, &[]).unwrap(), ms(&[]));
+    assert_eq!(gaps(1, &[25]).unwrap(), ms(&[]));
+}
+
+#[test]
+fn every_named_waveform_maps_to_its_own_pulse() {
+    use clap::ValueEnum;
+    assert_eq!(Waveform::Tick.pulse(), HapticPulse::SubtleCollision);
+    assert_eq!(Waveform::Confirm.pulse(), HapticPulse::DampStateChange);
+    for waveform in Waveform::value_variants()
+        .iter()
+        .filter(|waveform| !matches!(waveform, Waveform::Tick | Waveform::Confirm))
+    {
+        // A firmware-named waveform maps to the pulse of the same name.
+        assert_eq!(format!("{waveform:?}"), format!("{:?}", waveform.pulse()));
+    }
 }
 
 #[tokio::test]
@@ -235,7 +344,8 @@ async fn no_agent_means_no_play_and_no_fallback() {
     let args = HapticArgs {
         device: None,
         action: HapticAction::Play {
-            waveform: Waveform::Tick,
+            waveforms: vec![Waveform::Tick],
+            gaps_ms: vec![],
         },
     };
     let skew = ConnectError::Skew(ProtocolSkew::AgentOlder { agent: 46 });

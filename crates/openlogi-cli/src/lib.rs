@@ -186,14 +186,55 @@ mod tests {
                 panic!("expected haptic command for {argv:?}");
             };
             assert_eq!(args.device.as_deref(), device, "{argv:?}");
-            let HapticAction::Play { waveform: parsed } = args.action;
-            assert_eq!(parsed, waveform, "{argv:?}");
+            let HapticAction::Play {
+                waveforms: parsed,
+                gaps_ms,
+            } = args.action;
+            assert_eq!(parsed, [waveform], "{argv:?}");
+            assert!(gaps_ms.is_empty(), "{argv:?}");
         }
+    }
+
+    /// A sequence mixes names and firmware ids, and `--gap-ms` takes a
+    /// comma-separated list.
+    #[test]
+    fn haptic_play_takes_a_sequence_of_names_or_ids_and_gaps() {
+        let cli = Cli::try_parse_from([
+            "openlogi",
+            "haptic",
+            "play",
+            "0",
+            "sharp-state-change",
+            "0",
+            "9",
+            "--gap-ms",
+            "10,10,50",
+        ])
+        .expect("parses");
+        let Some(Command::Haptic(args)) = cli.cmd else {
+            panic!("expected haptic command");
+        };
+        let HapticAction::Play { waveforms, gaps_ms } = args.action;
+        assert_eq!(
+            waveforms,
+            [
+                Waveform::SharpStateChange,
+                Waveform::SharpStateChange,
+                Waveform::SharpStateChange,
+                Waveform::Wave,
+            ]
+        );
+        assert_eq!(gaps_ms, [10, 10, 50]);
     }
 
     #[test]
     fn haptic_rejects_an_unknown_waveform_and_a_missing_action() {
-        for argv in [&["haptic", "play", "buzz"][..], &["haptic"]] {
+        for argv in [
+            &["haptic", "play", "buzz"][..],
+            &["haptic", "play", "15"],
+            &["haptic", "play", "tick", "--gap-ms", "5001"],
+            &["haptic"],
+        ] {
             let error = Cli::try_parse_from(["openlogi"].iter().chain(argv)).expect_err("rejected");
             assert_ne!(
                 error.kind(),
